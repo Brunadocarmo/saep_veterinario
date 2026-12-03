@@ -21,6 +21,7 @@
 
 import express from 'express';
 import { criarCliente } from '../config/db.js';
+import { descriptografarCPF } from '../utils/crypto-utils.js';
 import { verificarSessao } from '../middleware/auth-middleware.js';
 
 const router = express.Router();
@@ -34,12 +35,19 @@ router.get('/', verificarSessao, async (req, res) => {
     try {
         await client.connect();
 
-        // TODO: montar a query com JOIN (agendamentos -> pets ->
-        // tutores) e ORDER BY pela data do agendamento
-
-        const resultado = await client.query('SELECT * FROM agendamentos'); // TODO: ajustar
-
-        res.json(resultado.rows);
+        const resultado = await client.query(`
+            SELECT a.id, a.pet_id, a.data_agendamento::text AS data_agendamento, a.observacao,
+                   p.nome AS pet_nome, p.especie AS pet_especie, p.tutor_id,
+                   t.nome AS tutor_nome, t.cpf AS tutor_cpf, t.telefone AS tutor_telefone
+            FROM agendamentos a
+            JOIN pets p ON a.pet_id = p.id
+            JOIN tutores t ON p.tutor_id = t.id
+            ORDER BY a.data_agendamento, a.id
+        `);
+        res.json(resultado.rows.map(agendamento => ({
+            ...agendamento,
+            tutor_cpf: descriptografarCPF(agendamento.tutor_cpf)
+        })));
     } catch (erro) {
         res.status(500).json({ erro: erro.message });
     } finally {
@@ -58,10 +66,19 @@ router.put('/:id', verificarSessao, async (req, res) => {
         const { id } = req.params;
         const { data_agendamento } = req.body;
 
-        // TODO: montar o UPDATE usando client.query(...), atualizando
-        // só a coluna data_agendamento, filtrando por WHERE id = $...
-
-        res.json({}); // TODO: substituir pela confirmação/registro atualizado
+        if (typeof data_agendamento !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(data_agendamento)) {
+            return res.status(400).json({ erro: 'Informe uma data válida.' });
+        }
+        const data = new Date(data_agendamento + 'T00:00:00Z');
+        if (isNaN(data.getTime()) || data.toISOString().slice(0, 10) !== data_agendamento) {
+            return res.status(400).json({ erro: 'Informe uma data válida.' });
+        }
+        const resultado = await client.query(
+            'UPDATE agendamentos SET data_agendamento = $1 WHERE id = $2 RETURNING *',
+            [data_agendamento, id]
+        );
+        if (!resultado.rowCount) return res.status(404).json({ erro: 'Agendamento não encontrado.' });
+        res.json(resultado.rows[0]);
     } catch (erro) {
         res.status(500).json({ erro: erro.message });
     } finally {

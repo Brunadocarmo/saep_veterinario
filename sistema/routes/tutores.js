@@ -37,17 +37,16 @@ router.get('/', verificarSessao, async (req, res) => {
     try {
         await client.connect();
 
-        // TODO: req.query.busca contém o termo digitado (se houver).
-        // Monte a query de acordo: se não houver busca, traga todos
-        // os tutores; se houver, filtre pelo nome.
+        const busca = typeof req.query.busca === 'string' ? req.query.busca.trim() : '';
+        const resultado = busca
+            ? await client.query("SELECT * FROM tutores WHERE nome ILIKE '%' || $1 || '%' ORDER BY nome", [busca])
+            : await client.query('SELECT * FROM tutores ORDER BY nome');
 
-        const resultado = await client.query('SELECT * FROM tutores'); // TODO: ajustar
-
-        // TODO: antes de responder, percorra resultado.rows e troque
-        // o campo "cpf" de cada tutor pelo valor descriptografado
-        // (descriptografarCPF), senão o CPF aparece ilegível na tela.
-
-        res.json(resultado.rows);
+        const tutores = resultado.rows.map(tutor => ({
+            ...tutor,
+            cpf: descriptografarCPF(tutor.cpf)
+        }));
+        res.json(tutores);
     } catch (erro) {
         res.status(500).json({ erro: erro.message });
     } finally {
@@ -65,15 +64,15 @@ router.post('/', verificarSessao, async (req, res) => {
 
         const { nome, cpf, telefone } = req.body;
 
-        // TODO: validar campos obrigatórios (nome, cpf)
-
-        // TODO: criptografar o CPF antes de salvar
-        // const cpfCriptografado = criptografarCPF(cpf);
-
-        // TODO: montar o INSERT usando client.query(...), com
-        // RETURNING * para devolver o registro criado
-
-        res.status(201).json({}); // TODO: substituir pelo registro criado
+        if (!nome?.trim() || !cpf?.trim()) {
+            return res.status(400).json({ erro: 'Informe nome e CPF.' });
+        }
+        const resultado = await client.query(
+            'INSERT INTO tutores (nome, cpf, telefone) VALUES ($1, $2, $3) RETURNING *',
+            [nome.trim(), criptografarCPF(cpf.trim()), telefone || null]
+        );
+        const tutor = resultado.rows[0];
+        res.status(201).json({ ...tutor, cpf: descriptografarCPF(tutor.cpf) });
     } catch (erro) {
         res.status(500).json({ erro: erro.message });
     } finally {
@@ -92,12 +91,16 @@ router.put('/:id', verificarSessao, async (req, res) => {
         const { id } = req.params;
         const { nome, cpf, telefone } = req.body;
 
-        // TODO: criptografar o CPF recebido antes de atualizar
-
-        // TODO: montar o UPDATE usando client.query(...), filtrando
-        // por WHERE id = $... (use req.params.id)
-
-        res.json({}); // TODO: substituir pela confirmação/registro atualizado
+        if (!nome?.trim() || !cpf?.trim()) {
+            return res.status(400).json({ erro: 'Informe nome e CPF.' });
+        }
+        const resultado = await client.query(
+            'UPDATE tutores SET nome = $1, cpf = $2, telefone = $3 WHERE id = $4 RETURNING *',
+            [nome.trim(), criptografarCPF(cpf.trim()), telefone || null, id]
+        );
+        if (!resultado.rowCount) return res.status(404).json({ erro: 'Tutor não encontrado.' });
+        const tutor = resultado.rows[0];
+        res.json({ ...tutor, cpf: descriptografarCPF(tutor.cpf) });
     } catch (erro) {
         res.status(500).json({ erro: erro.message });
     } finally {
@@ -115,11 +118,13 @@ router.delete('/:id', verificarSessao, async (req, res) => {
 
         const { id } = req.params;
 
-        // TODO: montar o DELETE usando client.query(...), filtrando
-        // por WHERE id = $1
-
-        res.json({ mensagem: 'Tutor removido com sucesso.' }); // ajuste se quiser
+        const resultado = await client.query('DELETE FROM tutores WHERE id = $1', [id]);
+        if (!resultado.rowCount) return res.status(404).json({ erro: 'Tutor não encontrado.' });
+        res.json({ mensagem: 'Tutor removido com sucesso.' });
     } catch (erro) {
+        if (erro.code === '23503') {
+            return res.status(409).json({ erro: 'Não é possível excluir um tutor vinculado a pets.' });
+        }
         res.status(500).json({ erro: erro.message });
     } finally {
         await client.end();

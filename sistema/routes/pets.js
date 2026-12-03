@@ -30,14 +30,16 @@ router.post('/', verificarSessao, async (req, res) => {
 
         const { nome, especie, tutor_id } = req.body;
 
-        // TODO: validar que nome e tutor_id foram informados
-        // (tutor_id não pode ser vazio - todo pet precisa de um tutor)
-
-        // TODO: montar o INSERT usando client.query(...), com
-        // RETURNING * para devolver o registro criado
-
-        res.status(201).json({}); // TODO: substituir pelo registro criado
+        if (!nome?.trim() || !Number.isInteger(Number(tutor_id)) || Number(tutor_id) <= 0) {
+            return res.status(400).json({ erro: 'Informe nome e um tutor válido.' });
+        }
+        const resultado = await client.query(
+            'INSERT INTO pets (nome, especie, tutor_id) VALUES ($1, $2, $3) RETURNING *',
+            [nome.trim(), especie || null, tutor_id]
+        );
+        res.status(201).json(resultado.rows[0]);
     } catch (erro) {
+        if (erro.code === '23503') return res.status(400).json({ erro: 'Tutor não encontrado.' });
         res.status(500).json({ erro: erro.message });
     } finally {
         await client.end();

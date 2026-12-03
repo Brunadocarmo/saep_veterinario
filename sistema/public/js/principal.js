@@ -34,6 +34,7 @@ async function carregarUsuarioLogado() {
 
         const dados = await resposta.json();
 
+        nomeUsuarioEl.textContent = dados.usuario.nome;
         // TODO (RF-09): usar dados.usuario.nome para preencher o
         // conteúdo de nomeUsuarioEl (ex: nomeUsuarioEl.textContent = ...)
 
@@ -42,7 +43,17 @@ async function carregarUsuarioLogado() {
     }
 }
 
-btnSair.addEventListener('click', async () => {
+btnSair.addEventListener('click', async () => { 
+    const resposta = await fetch("/api/auth/logout",{ 
+        method:"POST"
+    });
+
+    if (resposta.ok) {
+        window.location.href = "/login.html";
+    } else {
+        alert("erro ao sair");
+    }
+    
     // TODO (RF-10): chamar a rota POST /api/auth/logout via fetch,
     // e depois redirecionar o usuário para /login.html
     // Dica: veja exemplos/exemplo-logout.js

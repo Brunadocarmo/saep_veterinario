@@ -33,34 +33,50 @@ async function inicializar() {
 // ------------------------------------------------------------
 async function carregarAgendamentos() {
     try {
-        // TODO: fetch GET /api/agendamentos
-        // Trate resposta.status === 401 (redirecionar para /login.html)
-        // Pegue o JSON e chame renderizarAgendamentos(agendamentos)
-
+        const resposta = await fetch('/api/agendamentos');
+        if (resposta.status === 401) { window.location.href = '/login.html'; return; }
+        const agendamentos = await resposta.json();
+        if (!resposta.ok) throw new Error(agendamentos.erro);
+        renderizarAgendamentos(agendamentos);
     } catch (erro) {
         mensagemAgendamentos.textContent = 'Erro ao carregar agendamentos.';
+        mensagemAgendamentos.classList.remove('d-none');
+        tabela.classList.add('d-none');
         console.error(erro);
     }
 }
 
 function renderizarAgendamentos(agendamentos) {
-    // TODO: se a lista estiver vazia, mantenha a mensagem visível
-    // e a tabela escondida (classe d-none)
-
-    // TODO: caso contrário, esconda a mensagem, mostre a tabela, e
-    // monte uma linha <tr> para cada agendamento dentro de
-    // corpoTabela.innerHTML, com as colunas: data, nome do pet,
-    // espécie, nome do tutor, telefone do tutor, observação, e uma
-    // célula de ação contendo:
-    //   <input type="date" value="DATA NO FORMATO AAAA-MM-DD" data-id="${agendamento.id}">
-    // ATENÇÃO: a data chega do banco como "2026-09-20T03:00:00.000Z", e o
-    // <input type="date"> só aceita "2026-09-20". Veja o item F de
-    // exemplos/exemplo-montar-tela.js antes de preencher o value.
-    //   <button data-id="${agendamento.id}">Salvar</button>
-    //
-    // Depois de montar o innerHTML, adicione os addEventListener
-    // nos botões "Salvar" recém-criados (eles não existem até esse
-    // innerHTML ser inserido).
+    corpoTabela.replaceChildren();
+    mensagemAgendamentos.textContent = 'Nenhum agendamento encontrado.';
+    mensagemAgendamentos.classList.toggle('d-none', agendamentos.length > 0);
+    tabela.classList.toggle('d-none', agendamentos.length === 0);
+    for (const agendamento of agendamentos) {
+        const linha = document.createElement('tr');
+        const data = agendamento.data_agendamento.slice(0, 10);
+        const valores = [data.split('-').reverse().join('/'), agendamento.pet_nome,
+            agendamento.pet_especie, agendamento.tutor_nome, agendamento.tutor_telefone,
+            agendamento.observacao];
+        for (const valor of valores) {
+            const celula = document.createElement('td');
+            celula.textContent = valor ?? '';
+            linha.appendChild(celula);
+        }
+        const acoes = document.createElement('td');
+        const input = document.createElement('input');
+        input.type = 'date';
+        input.value = data;
+        input.dataset.id = agendamento.id;
+        input.className = 'form-control form-control-sm mb-2';
+        const salvar = document.createElement('button');
+        salvar.textContent = 'Salvar';
+        salvar.className = 'btn btn-sm btn-primary';
+        salvar.dataset.id = agendamento.id;
+        salvar.addEventListener('click', () => atualizarDataAgendamento(agendamento.id, input.value));
+        acoes.append(input, salvar);
+        linha.appendChild(acoes);
+        corpoTabela.appendChild(linha);
+    }
 }
 
 // ------------------------------------------------------------
@@ -69,13 +85,19 @@ function renderizarAgendamentos(agendamentos) {
 // ------------------------------------------------------------
 async function atualizarDataAgendamento(id, novaData) {
     try {
-        // TODO: fetch PUT /api/agendamentos/{id}, enviando
-        // { data_agendamento: novaData } como JSON no body.
-        // Confira resposta.ok e avise o usuário (alert ou mensagem)
-        // se deu certo ou não.
-
+        if (!novaData) { alert('Informe uma data.'); return; }
+        const resposta = await fetch('/api/agendamentos/' + id, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ data_agendamento: novaData })
+        });
+        if (resposta.status === 401) { window.location.href = '/login.html'; return; }
+        const dados = await resposta.json();
+        if (!resposta.ok) throw new Error(dados.erro);
+        alert('Data atualizada com sucesso.');
+        await carregarAgendamentos();
     } catch (erro) {
-        alert('Erro ao atualizar data do agendamento.');
+        alert(erro.message || 'Erro ao atualizar data do agendamento.');
         console.error(erro);
     }
 }

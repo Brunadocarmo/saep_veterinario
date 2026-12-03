@@ -102,6 +102,12 @@ router.get('/sessao', (req, res) => {
 // ─────────────────────────────────────────
 router.post('/logout', (req, res) => {
     // implemente aqui
+    req.session.destroy((erro) => {
+        if (erro) {
+            return res.status(500).send('Erro ao encerrar a sessão.');
+        }
+        res.send('Sessão encerrada com sucesso.');
+    });
 });
 
 export default router;

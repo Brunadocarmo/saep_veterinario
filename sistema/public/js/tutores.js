@@ -44,16 +44,12 @@ async function inicializar() {
 // ------------------------------------------------------------
 async function carregarTutores(termoBusca = '') {
     try {
-        // TODO: monte a URL da requisição. Se termoBusca não for
-        // vazio, inclua como query string, ex:
-        //   /api/tutores?busca=' + encodeURIComponent(termoBusca)
-        // Se for vazio, chame só /api/tutores
-
-        // TODO: faça o fetch, trate resposta.status === 401
-        // (redirecionar para /login.html), depois pegue o JSON
-
-        // TODO: chame renderizarTutores(tutores) com o resultado
-
+        const url = termoBusca ? '/api/tutores?busca=' + encodeURIComponent(termoBusca) : '/api/tutores';
+        const resposta = await fetch(url);
+        if (resposta.status === 401) { window.location.href = '/login.html'; return; }
+        const tutores = await resposta.json();
+        if (!resposta.ok) throw new Error(tutores.erro);
+        renderizarTutores(tutores);
     } catch (erro) {
         mensagemTutores.textContent = 'Erro ao carregar tutores.';
         console.error(erro);
@@ -64,30 +60,40 @@ async function carregarTutores(termoBusca = '') {
 // Desenha a tabela de tutores na tela
 // ------------------------------------------------------------
 function renderizarTutores(tutores) {
-    // TODO: se a lista estiver vazia, mantenha mensagemTutores
-    // visível com um texto tipo "Nenhum tutor encontrado." e a
-    // tabela escondida (classe d-none)
+    corpoTabela.replaceChildren();
+    mensagemTutores.textContent = 'Nenhum tutor encontrado.';
+    mensagemTutores.classList.toggle('d-none', tutores.length > 0);
+    tabela.classList.toggle('d-none', tutores.length === 0);
 
-    // TODO: caso contrário, esconda mensagemTutores, mostre a
-    // tabela (remova d-none) e monte uma linha <tr> para cada
-    // tutor dentro de corpoTabela.innerHTML, com:
-    //   - nome, cpf (já vindo pronto para exibição - ver rota),
-    //     telefone
-    //   - um botão "Editar" com data-id="${tutor.id}"
-    //   - um botão "Excluir" com data-id="${tutor.id}"
-    //
-    // Depois de montar o innerHTML, é necessário adicionar os
-    // addEventListener nos botões recém-criados (igual ao exemplo
-    // de "Remover" visto em aula) - eles ainda não existem no HTML
-    // até esse innerHTML ser inserido.
+    for (const tutor of tutores) {
+        const linha = document.createElement('tr');
+        for (const valor of [tutor.nome, tutor.cpf, tutor.telefone]) {
+            const celula = document.createElement('td');
+            celula.textContent = valor ?? '';
+            linha.appendChild(celula);
+        }
+        const acoes = document.createElement('td');
+        const editar = document.createElement('button');
+        editar.textContent = 'Editar';
+        editar.className = 'btn btn-sm btn-primary me-2';
+        editar.dataset.id = tutor.id;
+        editar.addEventListener('click', () => preencherFormularioParaEdicao(tutor));
+        const excluir = document.createElement('button');
+        excluir.textContent = 'Excluir';
+        excluir.className = 'btn btn-sm btn-danger';
+        excluir.dataset.id = tutor.id;
+        excluir.addEventListener('click', () => excluirTutor(tutor.id));
+        acoes.append(editar, excluir);
+        linha.appendChild(acoes);
+        corpoTabela.appendChild(linha);
+    }
 }
 
 // ------------------------------------------------------------
 // RF-14: busca
 // ------------------------------------------------------------
 btnBuscar.addEventListener('click', () => {
-    // TODO: pegue o valor de inputBusca.value e chame
-    // carregarTutores(termo)
+    carregarTutores(inputBusca.value.trim());
 });
 
 // ------------------------------------------------------------
@@ -105,16 +111,18 @@ formTutor.addEventListener('submit', async (evento) => {
     const id = tutorIdInput.value;
 
     try {
-        // TODO: se "id" estiver preenchido, é uma edição (RF-17) ->
-        //   fetch PUT /api/tutores/{id}
-        // Se estiver vazio, é um novo cadastro (RF-15) ->
-        //   fetch POST /api/tutores
-        // Em ambos os casos: enviar "tutor" como JSON no body,
-        // conferir resposta.ok, e se der certo:
-        //   - limpar o formulário (formTutor.reset())
-        //   - esconder o botão de cancelar edição
-        //   - chamar carregarTutores() de novo para atualizar a lista
-
+        const resposta = await fetch(id ? '/api/tutores/' + id : '/api/tutores', {
+            method: id ? 'PUT' : 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(tutor)
+        });
+        if (resposta.status === 401) { window.location.href = '/login.html'; return; }
+        const dados = await resposta.json();
+        if (!resposta.ok) throw new Error(dados.erro);
+        formTutor.reset();
+        tutorIdInput.value = '';
+        btnCancelarEdicao.classList.add('d-none');
+        await carregarTutores(inputBusca.value.trim());
     } catch (erro) {
         alert('Erro ao salvar tutor.');
         console.error(erro);
@@ -131,9 +139,11 @@ btnCancelarEdicao.addEventListener('click', () => {
 // Chamada pelos botões "Editar" criados em renderizarTutores()
 // ------------------------------------------------------------
 function preencherFormularioParaEdicao(tutor) {
-    // TODO: preencher tutorIdInput, tutorNomeInput, tutorCpfInput,
-    // tutorTelefoneInput com os dados de "tutor", e mostrar o
-    // botão btnCancelarEdicao (remover a classe d-none)
+    tutorIdInput.value = tutor.id;
+    tutorNomeInput.value = tutor.nome;
+    tutorCpfInput.value = tutor.cpf;
+    tutorTelefoneInput.value = tutor.telefone ?? '';
+    btnCancelarEdicao.classList.remove('d-none'); 
 }
 
 // ------------------------------------------------------------
@@ -144,9 +154,16 @@ async function excluirTutor(id) {
     if (!confirm('Deseja realmente excluir este tutor?')) return;
 
     try {
-        // TODO: fetch DELETE /api/tutores/{id}, conferir resposta.ok,
-        // e se der certo, chamar carregarTutores() de novo
-
+        const resposta = await fetch('/api/tutores/' + id, { method: 'DELETE' });
+        if (resposta.status === 401) { window.location.href = '/login.html'; return; }
+        const dados = await resposta.json();
+        if (!resposta.ok) throw new Error(dados.erro);
+        if (tutorIdInput.value === String(id)) {
+            formTutor.reset();
+            tutorIdInput.value = '';
+            btnCancelarEdicao.classList.add('d-none');
+        }
+        await carregarTutores(inputBusca.value.trim());
     } catch (erro) {
         alert('Erro ao excluir tutor.');
         console.error(erro);
